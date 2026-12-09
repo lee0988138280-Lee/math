@@ -1,0 +1,1533 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>幾何花磚規律探索器：平移與旋轉教學互動網</title>
+    <!-- 引入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Google Fonts 思源黑體與 Noto Serif TC -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+    <style>
+        /* 溫潤奶油色點陣繪圖紙背景 (#FAF6F0) */
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #FAF6F0;
+            background-image:
+                radial-gradient(#DFD7CA 1.1px, transparent 1.1px),
+                radial-gradient(#DFD7CA 1.1px, #FAF6F0 1.1px);
+            background-size: 24px 24px;
+            background-position: 0 0, 12px 12px;
+            color: #2E2722;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        .serif-title {
+            font-family: 'Noto Serif TC', serif;
+        }
+
+        /* 棋盤外框與細膩紙質陰影 (#3A322C) */
+        .board-frame {
+            background: #FFFFFF;
+            box-shadow:
+                0 14px 34px -8px rgba(58, 50, 44, 0.12),
+                0 4px 12px -2px rgba(58, 50, 44, 0.06),
+                inset 0 0 0 2.5px #3A322C;
+        }
+
+        .grid-cell {
+            position: relative;
+            border: 1px solid #3A322C;
+            background-color: #FFFFFF;
+            transition: background-color 0.2s ease, transform 0.12s ease;
+            cursor: pointer;
+            overflow: hidden;
+        }
+
+        .grid-cell:hover:not(.locked-cell) {
+            background-color: #FAF5FC;
+        }
+
+        .grid-cell:active:not(.locked-cell) {
+            transform: scale(0.97);
+        }
+
+        .locked-cell {
+            background-color: #FDFCFA;
+        }
+
+        /* 菱形花瓣 SVG 旋轉與彈簧過渡 */
+        .motif-svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+            transition: transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.22s ease;
+            transform-origin: center center;
+        }
+
+        .motif-empty {
+            opacity: 0;
+            transform: scale(0.4);
+        }
+
+        /* 0度：主對角線 ↘ (左上到右下) */
+        .motif-deg-0 {
+            opacity: 1;
+            transform: rotate(0deg) scale(1);
+        }
+
+        /* 順時針 90度：副對角線 ↗ (左下到右上) */
+        .motif-deg-90 {
+            opacity: 1;
+            transform: rotate(90deg) scale(1);
+        }
+
+        /* 學習單第 4 列空白提示微光 */
+        .worksheet-empty-cue::after {
+            content: '+';
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: 500;
+            color: #D6C9DC;
+            opacity: 0.55;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            pointer-events: none;
+        }
+        .worksheet-empty-cue:hover::after {
+            opacity: 1;
+            transform: scale(1.2);
+            color: #9333EA;
+        }
+
+        /* 提示閃爍動畫 */
+        @keyframes pulseHint {
+            0%, 100% { box-shadow: inset 0 0 0 3px #F59E0B; background-color: #FEF3C7; }
+            50% { box-shadow: inset 0 0 0 5px #D97706; background-color: #FDE68A; }
+        }
+        .hint-highlight {
+            animation: pulseHint 1.1s ease-in-out 3;
+        }
+
+        /* 錯誤提示震動 */
+        @keyframes shakeCell {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-4px); }
+            75% { transform: translateX(4px); }
+        }
+        .error-highlight {
+            animation: shakeCell 0.35s ease-in-out 2;
+            background-color: #FEE2E2 !important;
+            box-shadow: inset 0 0 0 2.5px #EF4444;
+        }
+
+        /* 四瓣花中心金色花蕊與波紋動畫 */
+        @keyframes flowerRipple {
+            0% { transform: translate(-50%, -50%) scale(0.8); opacity: 0.9; }
+            100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+        }
+
+        .flower-center-dot {
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            border-radius: 9999px;
+            background: radial-gradient(circle, #FEF08A 0%, #F59E0B 65%, #B45309 100%);
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.9);
+            transform: translate(-50%, -50%) scale(0);
+            pointer-events: none;
+            z-index: 20;
+            transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        .flower-center-dot.show {
+            transform: translate(-50%, -50%) scale(1);
+        }
+        .flower-center-dot.show::after {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 100%;
+            height: 100%;
+            border-radius: 9999px;
+            border: 2px solid #F59E0B;
+            animation: flowerRipple 1.6s ease-out infinite;
+        }
+
+        /* 中空菱形結構標記（呼應截圖中的藍色虛線菱形） */
+        .hollow-diamond-marker {
+            position: absolute;
+            width: 24px;
+            height: 24px;
+            border: 2px dashed #0284C7;
+            background-color: rgba(14, 165, 233, 0.14);
+            transform: translate(-50%, -50%) rotate(45deg);
+            pointer-events: none;
+            z-index: 15;
+            transition: all 0.3s ease;
+        }
+
+        /* 平移＋順時針旋轉 90° 幽靈圖塊與藍色弧線動畫 (#1D63DC) */
+        .ghost-transform-tile {
+            position: absolute;
+            pointer-events: none;
+            z-index: 35;
+            border: 2.5px dashed #1D63DC;
+            background-color: rgba(219, 234, 254, 0.62);
+            box-shadow: 0 12px 26px rgba(29, 99, 220, 0.35), 0 0 14px rgba(250, 204, 21, 0.75);
+            border-radius: 6px;
+            will-change: transform, left, top, opacity;
+        }
+
+        @keyframes drawBlueArc {
+            0% { stroke-dashoffset: 300; opacity: 0.15; }
+            20% { opacity: 1; }
+            100% { stroke-dashoffset: 0; opacity: 1; }
+        }
+
+        .blue-arc-path {
+            stroke-dasharray: 300;
+            stroke-dashoffset: 0;
+            animation: drawBlueArc 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        @keyframes targetCoincidePulse {
+            0% { box-shadow: inset 0 0 0 2.5px #1D63DC; background-color: #DBEAFE; }
+            50% { box-shadow: inset 0 0 0 5px #F59E0B; background-color: #FEF3C7; }
+            100% { box-shadow: inset 0 0 0 0px transparent; background-color: #FFFFFF; }
+        }
+
+        .coincide-flash {
+            animation: targetCoincidePulse 0.9s ease-out;
+        }
+
+        /* 座標與旋轉角度標記 */
+        .angle-badge {
+            position: absolute;
+            top: 3px;
+            left: 4px;
+            font-size: 10px;
+            line-height: 1.15;
+            padding: 1px 5px;
+            border-radius: 5px;
+            font-weight: 700;
+            pointer-events: none;
+            z-index: 12;
+        }
+
+        /* 彈窗動畫 */
+        .modal-backdrop {
+            transition: opacity 0.25s ease;
+        }
+        .modal-card {
+            transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.25s ease;
+        }
+
+        /* 列印學習單專屬樣式 */
+        @media print {
+            body { background: #FFFFFF !important; }
+            header, footer, #modeTabsNav, #controlCard, #actionButtonsArea, #toastBanner, #legendBar {
+                display: none !important;
+            }
+            #boardContainer {
+                box-shadow: none !important;
+                border: 2.5px solid #000000 !important;
+                margin: 24px auto !important;
+            }
+            #printHeader {
+                display: block !important;
+            }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col justify-between">
+
+    <!-- 頂部導覽列 -->
+    <header class="w-full bg-white/95 backdrop-blur-md border-b border-stone-200 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <!-- 品牌圖示 -->
+                <div class="w-10 h-10 rounded-xl bg-purple-50 border border-purple-300 flex items-center justify-center shadow-inner shrink-0">
+                    <svg viewBox="0 0 100 100" class="w-8 h-8">
+                        <polygon points="0,0 62,38 100,100 38,62" fill="#C895D8" />
+                        <polygon points="0,100 38,38 100,0 62,62" fill="#BA7FD0" fill-opacity="0.72" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="serif-title text-base sm:text-xl font-bold text-stone-800 tracking-wide">幾何花磚規律探索器：平移與旋轉教學互動網</h1>
+                    <p class="text-xs text-stone-500 hidden sm:block">互動幾何變換教學・平移與順時針旋轉 90°・對稱規律探索</p>
+                </div>
+            </div>
+
+            <!-- 右側功能鈕：原圖規律解析與音效開關 -->
+            <div class="flex items-center gap-2">
+                <button onclick="toggleReferenceModal()" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 transition flex items-center gap-1.5 shadow-sm">
+                    <svg class="w-4 h-4 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                    <span>學習單原圖與規律說明</span>
+                </button>
+                <button id="btnSound" onclick="toggleSound()" class="p-2 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 transition shadow-sm" title="切換木琴與變換音效">
+                    <svg id="iconSoundOn" class="w-5 h-5 text-stone-700" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path></svg>
+                    <svg id="iconSoundOff" class="w-5 h-5 text-stone-400 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2"></path></svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 列印專用標題（平時隱藏） -->
+    <div id="printHeader" class="hidden text-center pt-6 pb-2">
+        <h2 class="serif-title text-2xl font-bold text-black">幾何花磚規律探索學習單</h2>
+        <p class="text-sm text-gray-600 mt-1">班級：__________　姓名：__________　請觀察平移與順時針旋轉 90° 的規律，畫出缺漏的菱形花瓣：</p>
+    </div>
+
+    <!-- 主內容區 -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 flex flex-col items-center">
+
+        <!-- 三大核心模式分頁導覽 -->
+        <nav id="modeTabsNav" class="w-full max-w-3xl bg-stone-200/80 p-1.5 rounded-2xl grid grid-cols-1 sm:grid-cols-3 gap-1.5 mb-5 shadow-inner">
+            <button onclick="switchMode('demo')" id="tab-demo" class="mode-tab py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white text-blue-800 shadow-sm">
+                模式一：平移＋順時針旋轉 90° 演示
+            </button>
+            <button onclick="switchMode('worksheet')" id="tab-worksheet" class="mode-tab py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-900 transition-all">
+                模式二：學習單互動挑戰（完成第 4 列）
+            </button>
+            <button onclick="switchMode('studio')" id="tab-studio" class="mode-tab py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-900 transition-all">
+                模式三：對稱規律透視與自由創作
+            </button>
+        </nav>
+
+        <!-- 模式說明與動態控制面板 -->
+        <div id="controlCard" class="w-full max-w-3xl bg-white rounded-2xl p-4 sm:p-5 border border-stone-200 shadow-sm mb-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <div class="flex items-center gap-2">
+                        <span id="modeBadge" class="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800">教學核心</span>
+                        <h2 id="modeTitle" class="text-base sm:text-lg font-bold text-stone-800">點擊左邊格子 → 平移到右邊並順時針旋轉 90°</h2>
+                    </div>
+                    <p id="modeDesc" class="text-xs sm:text-sm text-stone-600 mt-1">
+                        點擊棋盤上任一格子，觀察半透明花瓣如何沿藍色弧形箭頭平移一格並順時針旋轉 90°。
+                    </p>
+                </div>
+
+                <!-- 右側狀態或快捷按鈕區 -->
+                <div id="modeStatsArea" class="flex items-center gap-2 shrink-0"></div>
+            </div>
+
+            <!-- 子控制列（速度切換、方向切換、結構透視開關、調色盤） -->
+            <div id="subControlsArea" class="mt-3.5 pt-3.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2.5"></div>
+        </div>
+
+        <!-- 遊戲棋盤畫布容器 -->
+        <div class="relative w-full flex flex-col items-center justify-center my-1">
+            <!-- 非阻塞提示橫幅 -->
+            <div id="toastBanner" class="mb-3 px-4 py-2 rounded-full text-xs sm:text-sm font-bold shadow-md transition-all duration-300 opacity-0 transform -translate-y-2 pointer-events-none bg-stone-800 text-white">
+                提示訊息
+            </div>
+
+            <!-- 棋盤外框 -->
+            <div id="boardContainer" class="board-frame p-3 sm:p-4 rounded-xl relative transition-all duration-300">
+                <div id="puzzleGrid" class="grid relative bg-stone-800">
+                    <!-- 格子將由 JavaScript 動態生成 -->
+                </div>
+                <!-- 幾何結構視覺化覆蓋層（四瓣花心、中空菱形） -->
+                <div id="visualOverlay" class="absolute inset-3 sm:inset-4 pointer-events-none"></div>
+                <!-- 平移＋順時針旋轉 90° 動畫與藍色弧形箭頭覆蓋層 -->
+                <div id="transformAnimLayer" class="absolute inset-3 sm:inset-4 pointer-events-none overflow-visible z-30"></div>
+            </div>
+
+            <!-- 圖例說明 -->
+            <div id="legendBar" class="mt-4 flex flex-wrap items-center justify-center gap-4 text-xs text-stone-600">
+                <div class="flex items-center gap-1.5">
+                    <span class="w-5 h-5 inline-block border border-stone-500 bg-white rounded overflow-hidden">
+                        <svg viewBox="0 0 100 100" class="w-full h-full"><polygon points="0,0 62,38 100,100 38,62" fill="#C895D8"/></svg>
+                    </span>
+                    <span>基準方向 ↘（0° / 180°）</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="w-5 h-5 inline-block border border-stone-500 bg-white rounded overflow-hidden">
+                        <svg viewBox="0 0 100 100" class="w-full h-full"><polygon points="0,100 38,38 100,0 62,62" fill="#C895D8"/></svg>
+                    </span>
+                    <span>順時針旋轉 90° ↗（90° / 270°）</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="w-5 h-5 inline-flex items-center justify-center border border-blue-400 bg-blue-50 text-blue-700 font-bold rounded text-[11px]">↷</span>
+                    <span>每向右或向下移動一格 ＝ 順時針旋轉 90°</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部操作按鈕列 -->
+        <div id="actionButtonsArea" class="w-full max-w-3xl mt-5 flex flex-wrap items-center justify-center gap-3"></div>
+
+    </main>
+
+    <!-- 頁尾 -->
+    <footer class="w-full py-4 text-center text-xs text-stone-400 border-t border-stone-200/70 mt-8">
+        幾何花磚規律探索器：平移與旋轉教學互動網 ・ 支援課堂投影、滑鼠與平板觸控操作
+    </footer>
+
+    <!-- 題目原圖參考與規律解析彈窗 -->
+    <div id="referenceModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm modal-backdrop">
+        <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-stone-200 modal-card max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="serif-title text-lg font-bold text-stone-800">📐 學習單原圖與幾何規律解析</h3>
+                <button onclick="toggleReferenceModal()" class="p-1.5 rounded-full hover:bg-stone-100 text-stone-500">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                </button>
+            </div>
+
+            <!-- 向量重繪的原圖示意 -->
+            <div class="bg-stone-50 p-4 rounded-2xl border border-stone-200 mb-4 flex flex-col items-center">
+                <div class="text-xs font-bold text-stone-500 mb-2">原始學習單題目（4 列 × 5 行，第 4 列留白）</div>
+                <div id="miniReferenceGrid" class="grid grid-cols-5 border-2 border-stone-800 bg-white w-64 sm:w-72 aspect-[5/4]"></div>
+            </div>
+
+            <div class="space-y-2.5 text-xs sm:text-sm text-stone-600 leading-relaxed bg-blue-50/80 p-4 rounded-2xl border border-blue-100">
+                <p class="font-bold text-blue-900">💡 平移與旋轉規律解析：</p>
+                <ul class="list-disc pl-5 space-y-1.5">
+                    <li><strong class="text-stone-800">向右平移 ＋ 順時針旋轉 90°：</strong>將左邊方格的圖形向右平移一格，並同時<strong>順時針旋轉 90°</strong>，原本左上到右下（<code class="bg-white px-1 rounded border">↘</code>）就會變成左下到右上（<code class="bg-white px-1 rounded border">↗</code>）。</li>
+                    <li><strong class="text-stone-800">向下平移 ＋ 順時針旋轉 90°：</strong>同樣地，每往下一列移動一格，圖形也會順時針旋轉 90°。因此第 4 列會與<strong>第 2 列</strong>完全相同（<code class="bg-white px-1 rounded border">↗ ↘ ↗ ↘ ↗</code>）。</li>
+                    <li><strong class="text-stone-800">四瓣星形花朵與中空菱形：</strong>四個相鄰方格的尖端交會處會組成對稱的四瓣花，而花朵之間則自然形成中空菱形！</li>
+                </ul>
+            </div>
+
+            <div class="mt-5 flex justify-end">
+                <button onclick="toggleReferenceModal()" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm shadow-md transition">
+                    我瞭解了，回到互動網頁
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 過關慶祝彈窗 -->
+    <div id="victoryModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-stone-900/60 backdrop-blur-sm modal-backdrop">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 text-center shadow-2xl border border-purple-200 modal-card relative overflow-hidden">
+            <div class="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-amber-400 via-purple-500 to-blue-600 text-white flex items-center justify-center shadow-lg">
+                <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+            </div>
+            <h3 id="victoryTitle" class="serif-title text-2xl font-bold text-stone-800 mb-2">太棒了！規律完全正確！</h3>
+            <p id="victoryDesc" class="text-sm text-stone-600 mb-6">你成功運用「平移＋順時針旋轉 90°」補齊了第 4 列，所有四瓣星形花朵都點亮金色花蕊了！</p>
+
+            <div class="flex flex-col sm:flex-row gap-2.5 justify-center">
+                <button onclick="closeVictoryModal()" class="px-5 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 font-bold text-sm transition">
+                    欣賞花朵光暈
+                </button>
+                <button onclick="handleNextChallenge()" class="px-5 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm shadow-md transition">
+                    前往模式三：對稱透視與創作 →
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 隱藏的 Canvas 用於匯出高畫質 PNG -->
+    <canvas id="exportCanvas" class="hidden"></canvas>
+
+    <script>
+        /**
+         * 幾何花磚規律探索器：平移與旋轉教學互動網
+         * 狀態定義：
+         * 0 = 空白 (Empty)
+         * 1 = 基準方向 ↘ (左上到右下，0° / 180°)
+         * 2 = 順時針旋轉 90° ↗ (左下到右上，90° / 270°)
+         */
+
+        const COLOR_THEMES = [
+            { id: 'lavender', name: '經典薰衣草紫', fill: '#C895D8', edge: '#BA7FD0' },
+            { id: 'porcelain', name: '青花瓷藍',    fill: '#75A3D9', edge: '#5A8CC7' },
+            { id: 'matcha',   name: '抹茶青瓷綠',  fill: '#78C29E', edge: '#5CA984' },
+            { id: 'coral',    name: '珊瑚暖橘',    fill: '#F09886', edge: '#DF7F6C' }
+        ];
+
+        const SPEED_PRESETS = {
+            slow:   { label: '慢速教學', duration: 1150, gap: 380 },
+            normal: { label: '標準',     duration: 720,  gap: 220 },
+            fast:   { label: '快速',     duration: 400,  gap: 110 }
+        };
+
+        const state = {
+            mode: 'demo',          // 'demo' | 'worksheet' | 'studio'
+            rows: 4,
+            cols: 5,
+            grid: [],
+            locked: [],
+            solution: [],
+            activeColor: COLOR_THEMES[0],
+            soundEnabled: true,
+            isSolved: false,
+            isAnimatingTransform: false,
+            chainTimer: null,
+            lastReplayParams: { fromR: 0, fromC: 0, toR: 0, toC: 1 },
+
+            // 模式一專屬設定
+            demoShowFull4Rows: true,   // true = 完整 4x5, false = 學習單前 3 列
+            demoDirection: 'right',    // 'right' (向右平移+順時針90°) | 'down' (向下平移+順時針90°)
+            animSpeed: 'normal',       // 'slow' | 'normal' | 'fast'
+
+            // 模式三專屬結構透視開關
+            overlays: {
+                flowers: true,
+                diamonds: true,
+                angles: false
+            }
+        };
+
+        // ==========================================
+        // Web Audio API 清脆木琴與滑動音效合成
+        // ==========================================
+        let audioCtx = null;
+        function playTone(type) {
+            if (!state.soundEnabled) return;
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+                if (type === 'whoosh') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(310, now);
+                    osc.frequency.exponentialRampToValueAtTime(620, now + 0.42);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
+                    osc.start(now);
+                    osc.stop(now + 0.45);
+                } else if (type === 'clickB') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(587.33, now);
+                    osc.frequency.exponentialRampToValueAtTime(880, now + 0.06);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                    osc.start(now);
+                    osc.stop(now + 0.11);
+                } else if (type === 'clickA') {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    osc.frequency.exponentialRampToValueAtTime(659.25, now + 0.06);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                    osc.start(now);
+                    osc.stop(now + 0.11);
+                } else if (type === 'clear') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(349.23, now);
+                    osc.frequency.exponentialRampToValueAtTime(246.94, now + 0.08);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+                    osc.start(now);
+                    osc.stop(now + 0.09);
+                } else if (type === 'error') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(185, now);
+                    osc.frequency.linearRampToValueAtTime(145, now + 0.18);
+                    gain.gain.setValueAtTime(0.11, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                } else if (type === 'win') {
+                    const notes = [523.25, 587.33, 659.25, 783.99, 1046.50];
+                    notes.forEach((freq, idx) => {
+                        const o = audioCtx.createOscillator();
+                        const g = audioCtx.createGain();
+                        o.type = 'sine';
+                        o.connect(g);
+                        g.connect(audioCtx.destination);
+                        o.frequency.setValueAtTime(freq, now + idx * 0.075);
+                        g.gain.setValueAtTime(0.15, now + idx * 0.075);
+                        g.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.075 + 0.45);
+                        o.start(now + idx * 0.075);
+                        o.stop(now + idx * 0.075 + 0.45);
+                    });
+                }
+            } catch (e) {}
+        }
+
+        function toggleSound() {
+            state.soundEnabled = !state.soundEnabled;
+            document.getElementById('iconSoundOn').classList.toggle('hidden', !state.soundEnabled);
+            document.getElementById('iconSoundOff').classList.toggle('hidden', state.soundEnabled);
+            if (state.soundEnabled) playTone('clickB');
+        }
+
+        function generateStandardSolution(rows, cols) {
+            const sol = [];
+            for (let r = 0; r < rows; r++) {
+                const rowArr = [];
+                for (let c = 0; c < cols; c++) {
+                    rowArr.push((r + c) % 2 === 0 ? 1 : 2);
+                }
+                sol.push(rowArr);
+            }
+            return sol;
+        }
+
+        let toastTimeout = null;
+        function showToast(msg, variant = 'dark') {
+            const banner = document.getElementById('toastBanner');
+            banner.textContent = msg;
+            banner.className = 'mb-3 px-4 py-2 rounded-full text-xs sm:text-sm font-bold shadow-md transition-all duration-300 opacity-100 transform translate-y-0 pointer-events-none ';
+            if (variant === 'error') banner.className += 'bg-red-600 text-white';
+            else if (variant === 'success') banner.className += 'bg-emerald-600 text-white';
+            else if (variant === 'hint') banner.className += 'bg-amber-500 text-white';
+            else banner.className += 'bg-stone-800 text-white';
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                banner.classList.remove('opacity-100', 'translate-y-0');
+                banner.classList.add('opacity-0', '-translate-y-2');
+            }, 3000);
+        }
+
+        function clearTransformAnimations() {
+            if (state.chainTimer) {
+                clearTimeout(state.chainTimer);
+                state.chainTimer = null;
+            }
+            const layer = document.getElementById('transformAnimLayer');
+            if (layer) layer.innerHTML = '';
+            state.isAnimatingTransform = false;
+        }
+
+        // ==========================================
+        // 核心互動動畫：平移＋順時針旋轉 90°（藍色弧形箭頭 #1D63DC）
+        // ==========================================
+        function triggerTranslateRotate90(fromR, fromC, toR, toC, opts = {}) {
+            const { keepArc = false, autoApplyToTarget = true, onComplete = null } = opts;
+            const sourceVal = state.grid[fromR][fromC];
+            if (sourceVal === 0) {
+                showToast('請先點擊有花瓣圖形的格子喔！', 'hint');
+                return;
+            }
+
+            state.lastReplayParams = { fromR, fromC, toR, toC };
+
+            const layer = document.getElementById('transformAnimLayer');
+            if (!layer) return;
+            if (!keepArc) {
+                layer.innerHTML = '';
+            }
+
+            state.isAnimatingTransform = true;
+            const cellSize = getCellSize();
+            const speedCfg = SPEED_PRESETS[state.animSpeed] || SPEED_PRESETS.normal;
+
+            const startX = fromC * cellSize;
+            const startY = fromR * cellSize;
+            const endX = toC * cellSize;
+            const endY = toR * cellSize;
+
+            // 起始角度與順時針旋轉 90°
+            const startDeg = sourceVal === 1 ? 0 : 90;
+            const endDeg = startDeg + 90;
+            const expectedTargetVal = sourceVal === 1 ? 2 : 1;
+
+            // 1. 動態繪製藍色弧形箭頭 (#1D63DC)，完全重現手繪藍色弧線
+            const svgNS = 'http://www.w3.org/2000/svg';
+            const arrowSvg = document.createElementNS(svgNS, 'svg');
+            arrowSvg.style.position = 'absolute';
+            arrowSvg.style.inset = '0';
+            arrowSvg.style.width = `${state.cols * cellSize}px`;
+            arrowSvg.style.height = `${state.rows * cellSize}px`;
+            arrowSvg.style.overflow = 'visible';
+
+            const isHorizontal = (fromR === toR);
+            const p1x = isHorizontal ? startX + cellSize * 0.48 : startX + cellSize * 0.25;
+            const p1y = isHorizontal ? startY + cellSize * 0.24 : startY + cellSize * 0.48;
+            const p2x = isHorizontal ? endX + cellSize * 0.52 : endX + cellSize * 0.25;
+            const p2y = isHorizontal ? endY + cellSize * 0.24 : endY + cellSize * 0.52;
+
+            // 弧線控制點（向右平移時向上拱起藍色弧線；向下平移時向左側拱起）
+            const ctrlX = isHorizontal ? (p1x + p2x) / 2 : p1x - cellSize * 0.44;
+            const ctrlY = isHorizontal ? p1y - cellSize * 0.46 : (p1y + p2y) / 2;
+
+            const angle = Math.atan2(p2y - ctrlY, p2x - ctrlX);
+            const headLen = Math.max(12, cellSize * 0.15);
+            const ax1 = p2x - headLen * Math.cos(angle - Math.PI / 6);
+            const ay1 = p2y - headLen * Math.sin(angle - Math.PI / 6);
+            const ax2 = p2x - headLen * Math.cos(angle + Math.PI / 6);
+            const ay2 = p2y - headLen * Math.sin(angle + Math.PI / 6);
+
+            const path = document.createElementNS(svgNS, 'path');
+            path.setAttribute('d', `M ${p1x} ${p1y} Q ${ctrlX} ${ctrlY} ${p2x} ${p2y}`);
+            path.setAttribute('fill', 'none');
+            path.setAttribute('stroke', '#1D63DC');
+            path.setAttribute('stroke-width', '3.8');
+            path.setAttribute('stroke-linecap', 'round');
+            path.classList.add('blue-arc-path');
+
+            const head = document.createElementNS(svgNS, 'path');
+            head.setAttribute('d', `M ${ax1} ${ay1} L ${p2x} ${p2y} L ${ax2} ${ay2}`);
+            head.setAttribute('fill', 'none');
+            head.setAttribute('stroke', '#1D63DC');
+            head.setAttribute('stroke-width', '3.8');
+            head.setAttribute('stroke-linecap', 'round');
+            head.setAttribute('stroke-linejoin', 'round');
+
+            // 弧線頂部動態提示徽章
+            const labelBg = document.createElement('div');
+            labelBg.className = 'absolute px-2.5 py-0.5 rounded-full bg-[#1D63DC] text-white text-[10px] sm:text-xs font-bold shadow-md whitespace-nowrap transform -translate-x-1/2 -translate-y-full';
+            labelBg.style.left = `${ctrlX}px`;
+            labelBg.style.top = `${Math.max(-26, ctrlY - 5)}px`;
+            labelBg.textContent = isHorizontal ? '向右平移 ＋ 順時針 90°' : '向下平移 ＋ 順時針 90°';
+
+            arrowSvg.appendChild(path);
+            arrowSvg.appendChild(head);
+            layer.appendChild(arrowSvg);
+            layer.appendChild(labelBg);
+
+            // 2. 半透明發光薰衣草幽靈圖塊
+            const ghost = document.createElement('div');
+            ghost.className = 'ghost-transform-tile';
+            ghost.style.width = `${cellSize}px`;
+            ghost.style.height = `${cellSize}px`;
+            ghost.style.left = `${startX}px`;
+            ghost.style.top = `${startY}px`;
+            ghost.style.transform = `rotate(${startDeg}deg) scale(1.04)`;
+            ghost.innerHTML = buildPetalSvgHtml(state.activeColor, 0.92);
+            layer.appendChild(ghost);
+
+            playTone('whoosh');
+
+            // 3. 弧形路徑平移＋順時針旋轉 90° 動畫
+            const deltaX = endX - startX;
+            const deltaY = endY - startY;
+            const arcLiftX = isHorizontal ? deltaX * 0.5 : -cellSize * 0.24;
+            const arcLiftY = isHorizontal ? -cellSize * 0.26 : deltaY * 0.5;
+
+            const anim = ghost.animate([
+                {
+                    transform: `translate(0px, 0px) rotate(${startDeg}deg) scale(1.05)`,
+                    opacity: 0.96
+                },
+                {
+                    transform: `translate(${arcLiftX}px, ${arcLiftY}px) rotate(${startDeg + 45}deg) scale(1.13)`,
+                    opacity: 1,
+                    offset: 0.5
+                },
+                {
+                    transform: `translate(${deltaX}px, ${deltaY}px) rotate(${endDeg}deg) scale(1.0)`,
+                    opacity: 0.96
+                }
+            ], {
+                duration: speedCfg.duration,
+                easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                fill: 'forwards'
+            });
+
+            anim.onfinish = () => {
+                playTone(expectedTargetVal === 2 ? 'clickB' : 'clickA');
+                const targetCellEl = document.getElementById(`cell-${toR}-${toC}`);
+                const existingTargetVal = state.grid[toR][toC];
+
+                if (autoApplyToTarget) {
+                    state.grid[toR][toC] = expectedTargetVal;
+                    updateCellVisual(toR, toC, expectedTargetVal);
+                    renderVisualOverlays();
+                    if (state.mode === 'worksheet') {
+                        updateWorksheetProgress();
+                    }
+                }
+
+                if (targetCellEl) {
+                    targetCellEl.classList.remove('coincide-flash');
+                    void targetCellEl.offsetWidth;
+                    targetCellEl.classList.add('coincide-flash');
+                }
+
+                ghost.style.transition = 'opacity 0.32s ease';
+                ghost.style.opacity = '0';
+                setTimeout(() => {
+                    if (ghost.parentNode) ghost.remove();
+                    if (!keepArc) {
+                        setTimeout(() => {
+                            if (arrowSvg.parentNode) arrowSvg.remove();
+                            if (labelBg.parentNode) labelBg.remove();
+                            state.isAnimatingTransform = false;
+                        }, 1100);
+                    } else {
+                        state.isAnimatingTransform = false;
+                    }
+                }, 340);
+
+                if (existingTargetVal === expectedTargetVal) {
+                    showToast(`✨ 完全重合！第 (${fromR + 1},${fromC + 1}) 格向${isHorizontal ? '右' : '下'}平移並順時針旋轉 90°，正好變成第 (${toR + 1},${toC + 1}) 格！`, 'success');
+                } else {
+                    showToast(`✓ 已從 (${fromR + 1},${fromC + 1}) 平移到 (${toR + 1},${toC + 1}) 並順時針旋轉 90°！`, 'success');
+                }
+
+                if (typeof onComplete === 'function') onComplete();
+            };
+        }
+
+        /**
+         * ↷ 整列連鎖平移旋轉演示（第 1 格 → 2 → 3 → 4 → 5）
+         */
+        function runChainTranslateRotateRight(rowIdx = 0) {
+            clearTransformAnimations();
+            const speedCfg = SPEED_PRESETS[state.animSpeed] || SPEED_PRESETS.normal;
+
+            if (state.grid[rowIdx][0] === 0) {
+                state.grid[rowIdx][0] = (rowIdx % 2 === 0) ? 1 : 2;
+                updateCellVisual(rowIdx, 0, state.grid[rowIdx][0]);
+            }
+
+            let step = 0;
+            function nextStep() {
+                if (step >= state.cols - 1) {
+                    playTone('win');
+                    showToast(`🎉 第 ${rowIdx + 1} 列連鎖演示完成！每一格都是前一格「向右平移＋順時針旋轉 90°」得到的！`, 'success');
+                    return;
+                }
+                const fromC = step;
+                const toC = step + 1;
+                step++;
+                triggerTranslateRotate90(rowIdx, fromC, rowIdx, toC, {
+                    keepArc: true,
+                    autoApplyToTarget: true,
+                    onComplete: () => {
+                        state.chainTimer = setTimeout(nextStep, speedCfg.gap);
+                    }
+                });
+            }
+
+            nextStep();
+        }
+
+        function replayLastTransform() {
+            const { fromR, fromC, toR, toC } = state.lastReplayParams;
+            triggerTranslateRotate90(fromR, fromC, toR, toC, { keepArc: false, autoApplyToTarget: true });
+        }
+
+        // ==========================================
+        // 三大核心模式切換總控
+        // ==========================================
+        function switchMode(newMode) {
+            state.mode = newMode;
+            state.isSolved = false;
+            clearTransformAnimations();
+
+            document.querySelectorAll('.mode-tab').forEach(btn => {
+                btn.className = 'mode-tab py-2.5 px-3 rounded-xl text-xs sm:text-sm font-medium text-stone-600 hover:text-stone-900 transition-all';
+            });
+            const activeTab = document.getElementById(`tab-${newMode}`);
+            if (activeTab) {
+                const colorClass = newMode === 'demo' ? 'text-blue-800' : newMode === 'worksheet' ? 'text-purple-800' : 'text-emerald-800';
+                activeTab.className = `mode-tab py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold transition-all bg-white ${colorClass} shadow-sm`;
+            }
+
+            if (newMode === 'demo') setupDemoMode();
+            else if (newMode === 'worksheet') setupWorksheetMode();
+            else if (newMode === 'studio') setupStudioMode();
+        }
+
+        // ==========================================
+        // 模式一：平移＋順時針旋轉 90° 演示（教學核心）
+        // ==========================================
+        function setupDemoMode() {
+            state.rows = 4;
+            state.cols = 5;
+            state.activeColor = COLOR_THEMES[0];
+            state.solution = generateStandardSolution(4, 5);
+            state.locked = Array.from({ length: 4 }, () => Array(5).fill(false));
+            applyDemoGridPattern();
+
+            document.getElementById('modeBadge').textContent = '模式一・教學核心';
+            document.getElementById('modeBadge').className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-800';
+            document.getElementById('modeTitle').textContent = '點擊左邊格子 → 平移到右邊並順時針旋轉 90°';
+            document.getElementById('modeDesc').innerHTML = '點擊任一花磚方格，觀察花瓣如何沿<span class="font-bold text-[#1D63DC]">藍色弧形箭頭</span>平移一格並順時針旋轉 90°！';
+
+            updateDemoControls();
+            renderGrid();
+            renderVisualOverlays();
+
+            // 首次進入自動演示一次 (1,1) -> (1,2)
+            setTimeout(() => {
+                if (state.mode === 'demo' && !state.isAnimatingTransform) {
+                    triggerTranslateRotate90(0, 0, 0, 1, { keepArc: false, autoApplyToTarget: true });
+                }
+            }, 500);
+        }
+
+        function applyDemoGridPattern() {
+            state.grid = Array.from({ length: 4 }, (_, r) =>
+                Array.from({ length: 5 }, (_, c) => {
+                    if (!state.demoShowFull4Rows && r === 3) return 0;
+                    return state.solution[r][c];
+                })
+            );
+        }
+
+        function updateDemoControls() {
+            document.getElementById('modeStatsArea').innerHTML = `
+                <button onclick="replayLastTransform()" class="px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 text-xs font-bold transition flex items-center gap-1">
+                    <span>↻ 重播上一步動畫</span>
+                </button>
+            `;
+
+            const speedBtns = Object.entries(SPEED_PRESETS).map(([key, cfg]) => `
+                <button onclick="setAnimSpeed('${key}')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${state.animSpeed === key ? 'bg-stone-800 text-white border-stone-800' : 'bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100'}">
+                    ${cfg.label}
+                </button>
+            `).join('');
+
+            document.getElementById('subControlsArea').innerHTML = `
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-bold text-stone-600">點擊方向：</span>
+                    <button onclick="setDemoDirection('right')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${state.demoDirection === 'right' ? 'bg-[#1D63DC] text-white border-[#1D63DC] shadow-sm' : 'bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100'}">
+                        → 向右平移＋順時針 90°
+                    </button>
+                    <button onclick="setDemoDirection('down')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${state.demoDirection === 'down' ? 'bg-[#1D63DC] text-white border-[#1D63DC] shadow-sm' : 'bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100'}">
+                        ↓ 向下平移＋順時針 90°
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-bold text-stone-600">動畫速度：</span>
+                    <div class="flex items-center gap-1">${speedBtns}</div>
+                </div>
+            `;
+
+            document.getElementById('actionButtonsArea').innerHTML = `
+                <button onclick="runChainTranslateRotateRight(0)" class="px-5 py-2.5 rounded-xl bg-[#1D63DC] hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-md transition flex items-center gap-1.5">
+                    <span>↷ 整列連鎖平移旋轉演示（第 1 列）</span>
+                </button>
+                <button onclick="toggleDemoGridVariant()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 font-bold text-xs sm:text-sm transition shadow-sm">
+                    ${state.demoShowFull4Rows ? '📋 切換為「前 3 列學習單」盤面' : '🌸 切換為「完整 4×5 花磚」盤面'}
+                </button>
+                <button onclick="clearTransformAnimations()" class="px-4 py-2.5 rounded-xl bg-stone-100 hover:bg-stone-200 text-stone-700 border border-stone-300 font-bold text-xs sm:text-sm transition">
+                    清除藍色軌跡
+                </button>
+            `;
+        }
+
+        function setDemoDirection(dir) {
+            state.demoDirection = dir;
+            playTone('clickB');
+            updateDemoControls();
+            showToast(dir === 'right' ? '已切換為：點擊格子「向右平移＋順時針旋轉 90°」' : '已切換為：點擊格子「向下平移＋順時針旋轉 90°」', 'hint');
+        }
+
+        function setAnimSpeed(speedKey) {
+            state.animSpeed = speedKey;
+            playTone('clickA');
+            updateDemoControls();
+        }
+
+        function toggleDemoGridVariant() {
+            clearTransformAnimations();
+            state.demoShowFull4Rows = !state.demoShowFull4Rows;
+            applyDemoGridPattern();
+            playTone('clickB');
+            updateDemoControls();
+            renderGrid();
+            renderVisualOverlays();
+        }
+
+        // ==========================================
+        // 模式二：學習單互動挑戰（完成第 4 列）
+        // ==========================================
+        function setupWorksheetMode() {
+            state.rows = 4;
+            state.cols = 5;
+            state.activeColor = COLOR_THEMES[0];
+            state.solution = generateStandardSolution(4, 5);
+            state.grid = [];
+            state.locked = [];
+            state.isSolved = false;
+            clearTransformAnimations();
+
+            for (let r = 0; r < 4; r++) {
+                const rowG = [];
+                const rowL = [];
+                for (let c = 0; c < 5; c++) {
+                    if (r < 3) {
+                        rowG.push(state.solution[r][c]);
+                        rowL.push(true);
+                    } else {
+                        rowG.push(0);
+                        rowL.push(false);
+                    }
+                }
+                state.grid.push(rowG);
+                state.locked.push(rowL);
+            }
+
+            document.getElementById('modeBadge').textContent = '模式二・學習單挑戰';
+            document.getElementById('modeBadge').className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-purple-100 text-purple-800';
+            document.getElementById('modeTitle').textContent = '觀察前 3 列規律，完成第 4 列！';
+            document.getElementById('modeDesc').innerHTML = '① <strong>直接點擊第 4 列空白格</strong>切換方向；或 ② <strong>點擊第 3 列方格 / 第 4 列左側已填方格</strong>，透過「平移＋順時針 90°」自動推演！';
+
+            document.getElementById('modeStatsArea').innerHTML = `
+                <div class="bg-purple-50 border border-purple-200 px-3.5 py-1.5 rounded-xl text-center">
+                    <div class="text-[11px] text-purple-600 font-medium">第 4 列完成度</div>
+                    <div id="worksheetProgress" class="text-sm font-bold text-purple-900">0 / 5 格</div>
+                </div>
+            `;
+
+            document.getElementById('subControlsArea').innerHTML = `
+                <span class="text-xs text-stone-600">💡 課堂推導小技巧：試著點擊第 3 列的任一朵花瓣，看看它向下平移並順時針旋轉 90° 後會變成什麼樣子！</span>
+                <button onclick="runChainTranslateRotateRight(3)" class="px-3 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#1D63DC] border border-blue-200 text-xs font-bold transition">
+                    ↷ 演示第 4 列向右連鎖推演
+                </button>
+            `;
+
+            document.getElementById('actionButtonsArea').innerHTML = `
+                <button onclick="giveWorksheetHint()" class="px-4 py-2.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 border border-amber-300 font-bold text-sm transition shadow-sm">
+                    💡 提示一下
+                </button>
+                <button onclick="setupWorksheetMode()" class="px-4 py-2.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 font-bold text-sm transition shadow-sm">
+                    ↺ 重置學習單
+                </button>
+                <button onclick="checkWorksheetAnswer()" class="px-6 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-sm shadow-md transition">
+                    ✓ 檢查答案
+                </button>
+            `;
+
+            renderGrid();
+            renderVisualOverlays();
+            updateWorksheetProgress();
+        }
+
+        function updateWorksheetProgress() {
+            const el = document.getElementById('worksheetProgress');
+            if (!el) return;
+            let filled = 0;
+            for (let c = 0; c < 5; c++) {
+                if (state.grid[3][c] !== 0) filled++;
+            }
+            el.textContent = `${filled} / 5 格`;
+        }
+
+        function giveWorksheetHint() {
+            if (state.isSolved) return;
+            for (let c = 0; c < 5; c++) {
+                if (state.grid[3][c] !== state.solution[3][c]) {
+                    // 用第 3 列同一行向下平移＋順時針 90° 演示給學生看！
+                    triggerTranslateRotate90(2, c, 3, c, { keepArc: false, autoApplyToTarget: true });
+                    return;
+                }
+            }
+            showToast('第 4 列已經全部填對囉，快點擊「檢查答案」吧！', 'success');
+        }
+
+        function checkWorksheetAnswer() {
+            let hasEmpty = false;
+            let wrongCols = [];
+
+            for (let c = 0; c < 5; c++) {
+                const val = state.grid[3][c];
+                if (val === 0) hasEmpty = true;
+                else if (val !== state.solution[3][c]) wrongCols.push(c);
+            }
+
+            if (hasEmpty) {
+                playTone('error');
+                showToast('第 4 列還有空白的格子尚未填入喔！', 'error');
+                for (let c = 0; c < 5; c++) {
+                    if (state.grid[3][c] === 0) {
+                        const cell = document.getElementById(`cell-3-${c}`);
+                        cell.classList.remove('error-highlight');
+                        void cell.offsetWidth;
+                        cell.classList.add('error-highlight');
+                    }
+                }
+                return;
+            }
+
+            if (wrongCols.length > 0) {
+                playTone('error');
+                showToast(`有 ${wrongCols.length} 格方向與旋轉規律不符，再點擊調整看看！`, 'error');
+                wrongCols.forEach(c => {
+                    const cell = document.getElementById(`cell-3-${c}`);
+                    cell.classList.remove('error-highlight');
+                    void cell.offsetWidth;
+                    cell.classList.add('error-highlight');
+                });
+                return;
+            }
+
+            state.isSolved = true;
+            playTone('win');
+            renderVisualOverlays();
+            showVictoryModal(
+                '太棒了！規律完全正確！',
+                '你成功運用「平移＋順時針旋轉 90°」補齊了第 4 列，所有四瓣星形花朵都點亮金色花蕊了！'
+            );
+        }
+
+        // ==========================================
+        // 模式三：對稱規律透視與自由創作
+        // ==========================================
+        function setupStudioMode() {
+            if (![3, 4, 5].includes(state.rows)) {
+                state.rows = 4;
+                state.cols = 5;
+            }
+            state.isSolved = false;
+            state.grid = generateStandardSolution(state.rows, state.cols);
+            state.locked = Array.from({ length: state.rows }, () => Array(state.cols).fill(false));
+            clearTransformAnimations();
+
+            document.getElementById('modeBadge').textContent = '模式三・透視與創作';
+            document.getElementById('modeBadge').className = 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800';
+            document.getElementById('modeTitle').textContent = '對稱規律透視與自由花磚創作';
+            document.getElementById('modeDesc').textContent = '開啟結構透視觀察「四瓣花中心」、「中空菱形」與「旋轉角度」，也可自由點擊創作並匯出 PNG 或列印學習單。';
+
+            renderStudioControls();
+            renderGrid();
+            renderVisualOverlays();
+        }
+
+        function renderStudioControls() {
+            const ov = state.overlays;
+            const sizes = [
+                { r: 3, c: 4, label: '3×4' },
+                { r: 4, c: 5, label: '4×5 (原圖)' },
+                { r: 5, c: 6, label: '5×6' }
+            ];
+
+            const sizeButtons = sizes.map(s => `
+                <button onclick="changeStudioSize(${s.r}, ${s.c})" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${state.rows === s.r && state.cols === s.c ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100'}">
+                    ${s.label}
+                </button>
+            `).join('');
+
+            const swatches = COLOR_THEMES.map(theme => `
+                <button onclick="changeStudioColor('${theme.id}')" title="${theme.name}"
+                    class="w-6 h-6 rounded-full border-2 transition-transform hover:scale-110 ${state.activeColor.id === theme.id ? 'border-stone-800 scale-110 shadow-md' : 'border-white shadow-sm'}"
+                    style="background-color: ${theme.fill};">
+                </button>
+            `).join('');
+
+            document.getElementById('modeStatsArea').innerHTML = `
+                <button onclick="fillStudioPreset('flower')" class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-bold transition">
+                    🌸 還原標準四瓣花陣列
+                </button>
+            `;
+
+            document.getElementById('subControlsArea').innerHTML = `
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-xs font-bold text-stone-600 mr-0.5">透視疊加：</span>
+                    <button onclick="toggleStudioOverlay('flowers')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${ov.flowers ? 'bg-amber-500 text-white border-amber-500 shadow-sm' : 'bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100'}">
+                        ${ov.flowers ? '✓' : '○'} 顯示四瓣花中心
+                    </button>
+                    <button onclick="toggleStudioOverlay('diamonds')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${ov.diamonds ? 'bg-sky-600 text-white border-sky-600 shadow-sm' : 'bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100'}">
+                        ${ov.diamonds ? '✓' : '○'} 顯示中空菱形結構
+                    </button>
+                    <button onclick="toggleStudioOverlay('angles')" class="px-2.5 py-1 rounded-lg text-xs font-bold border transition ${ov.angles ? 'bg-purple-600 text-white border-purple-600 shadow-sm' : 'bg-stone-50 text-stone-600 border-stone-300 hover:bg-stone-100'}">
+                        ${ov.angles ? '✓' : '○'} 顯示座標與旋轉角度
+                    </button>
+                </div>
+                <div class="flex flex-wrap items-center gap-3">
+                    <div class="flex items-center gap-1">
+                        <span class="text-xs font-bold text-stone-600">尺寸：</span>
+                        ${sizeButtons}
+                    </div>
+                    <div class="flex items-center gap-1.5">
+                        <span class="text-xs font-bold text-stone-600">配色：</span>
+                        ${swatches}
+                    </div>
+                </div>
+            `;
+
+            document.getElementById('actionButtonsArea').innerHTML = `
+                <button onclick="fillStudioPreset('clear')" class="px-4 py-2.5 rounded-xl bg-white hover:bg-stone-100 text-stone-700 border border-stone-300 font-bold text-xs sm:text-sm transition shadow-sm">
+                    🗑️ 全部清空畫布
+                </button>
+                <button onclick="window.print()" class="px-4 py-2.5 rounded-xl bg-stone-700 hover:bg-stone-800 text-white font-bold text-xs sm:text-sm transition shadow-sm flex items-center gap-1.5">
+                    <span>🖨️ 列印學習單</span>
+                </button>
+                <button onclick="downloadArtwork()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-md transition flex items-center gap-1.5">
+                    <span>📥 匯出高畫質 PNG</span>
+                </button>
+            `;
+        }
+
+        function toggleStudioOverlay(key) {
+            state.overlays[key] = !state.overlays[key];
+            playTone('clickB');
+            renderStudioControls();
+            renderGrid();
+            renderVisualOverlays();
+        }
+
+        function changeStudioSize(r, c) {
+            state.rows = r;
+            state.cols = c;
+            state.grid = generateStandardSolution(r, c);
+            state.locked = Array.from({ length: r }, () => Array(c).fill(false));
+            playTone('clickB');
+            renderStudioControls();
+            renderGrid();
+            renderVisualOverlays();
+        }
+
+        function changeStudioColor(colorId) {
+            const found = COLOR_THEMES.find(c => c.id === colorId);
+            if (found) {
+                state.activeColor = found;
+                playTone('clickA');
+                renderStudioControls();
+                renderGrid();
+            }
+        }
+
+        function fillStudioPreset(type) {
+            if (type === 'clear') {
+                state.grid = Array.from({ length: state.rows }, () => Array(state.cols).fill(0));
+                playTone('clear');
+            } else if (type === 'flower') {
+                state.grid = generateStandardSolution(state.rows, state.cols);
+                playTone('win');
+            }
+            renderGrid();
+            renderVisualOverlays();
+        }
+
+        function downloadArtwork() {
+            const canvas = document.getElementById('exportCanvas');
+            const dpr = 2;
+            const cellSize = 180 * dpr;
+            const padding = 36 * dpr;
+            canvas.width = state.cols * cellSize + padding * 2;
+            canvas.height = state.rows * cellSize + padding * 2;
+            const ctx = canvas.getContext('2d');
+
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            for (let r = 0; r < state.rows; r++) {
+                for (let c = 0; c < state.cols; c++) {
+                    const x = padding + c * cellSize;
+                    const y = padding + r * cellSize;
+                    const val = state.grid[r][c];
+
+                    if (val === 1 || val === 2) {
+                        ctx.fillStyle = state.activeColor.fill;
+                        ctx.beginPath();
+                        if (val === 1) {
+                            ctx.moveTo(x, y);
+                            ctx.lineTo(x + 0.62 * cellSize, y + 0.38 * cellSize);
+                            ctx.lineTo(x + cellSize, y + cellSize);
+                            ctx.lineTo(x + 0.38 * cellSize, y + 0.62 * cellSize);
+                        } else {
+                            ctx.moveTo(x, y + cellSize);
+                            ctx.lineTo(x + 0.38 * cellSize, y + 0.38 * cellSize);
+                            ctx.lineTo(x + cellSize, y);
+                            ctx.lineTo(x + 0.62 * cellSize, y + 0.62 * cellSize);
+                        }
+                        ctx.closePath();
+                        ctx.fill();
+                    }
+
+                    ctx.strokeStyle = '#3A322C';
+                    ctx.lineWidth = 3.5 * dpr;
+                    ctx.strokeRect(x, y, cellSize, cellSize);
+                }
+            }
+
+            const link = document.createElement('a');
+            link.download = `幾何花磚_${state.rows}x${state.cols}_${new Date().getTime()}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+            showToast('已匯出並下載高畫質 PNG 花磚圖檔！', 'success');
+        }
+
+        // ==========================================
+        // 棋盤渲染與高精準度花瓣幾何圖形
+        // ==========================================
+        function getCellSize() {
+            const maxBoardWidth = Math.min(window.innerWidth - 48, 560);
+            return Math.floor(maxBoardWidth / state.cols);
+        }
+
+        function buildPetalSvgHtml(theme, opacity = 1) {
+            // 精確還原學習單中的風箏/菱形比例，並加入細微紙質紋理漸層
+            return `
+                <svg viewBox="0 0 100 100" class="w-full h-full">
+                    <defs>
+                        <linearGradient id="grad-${theme.id}" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stop-color="${theme.fill}" stop-opacity="${opacity}" />
+                            <stop offset="50%" stop-color="${theme.edge}" stop-opacity="${opacity}" />
+                            <stop offset="100%" stop-color="${theme.fill}" stop-opacity="${opacity}" />
+                        </linearGradient>
+                    </defs>
+                    <polygon points="0,0 62,38 100,100 38,62" fill="url(#grad-${theme.id})" />
+                </svg>
+            `;
+        }
+
+        function renderGrid() {
+            const gridEl = document.getElementById('puzzleGrid');
+            gridEl.innerHTML = '';
+
+            const cellSize = getCellSize();
+            gridEl.style.gridTemplateColumns = `repeat(${state.cols}, ${cellSize}px)`;
+            gridEl.style.gridTemplateRows = `repeat(${state.rows}, ${cellSize}px)`;
+            gridEl.style.width = `${cellSize * state.cols}px`;
+            gridEl.style.height = `${cellSize * state.rows}px`;
+
+            const showAngles = (state.mode === 'studio' && state.overlays.angles);
+
+            for (let r = 0; r < state.rows; r++) {
+                for (let c = 0; c < state.cols; c++) {
+                    const val = state.grid[r][c];
+                    const isLocked = state.locked[r] && state.locked[r][c];
+
+                    const cell = document.createElement('div');
+                    cell.id = `cell-${r}-${c}`;
+                    cell.className = `grid-cell ${isLocked ? 'locked-cell' : ''}`;
+                    cell.style.width = `${cellSize}px`;
+                    cell.style.height = `${cellSize}px`;
+
+                    // 學習單模式第 4 列空白提示微光
+                    if (state.mode === 'worksheet' && r === 3 && val === 0) {
+                        cell.classList.add('worksheet-empty-cue');
+                    }
+
+                    // 座標與累積旋轉角度標記（0°, 90°, 180°, 270°）
+                    if (showAngles) {
+                        const rotDeg = ((r + c) * 90) % 360;
+                        const badge = document.createElement('span');
+                        badge.className = `angle-badge ${val === 1 ? 'bg-purple-100 text-purple-900' : val === 2 ? 'bg-blue-100 text-blue-900' : 'bg-stone-100 text-stone-500'}`;
+                        badge.textContent = `(${r + 1},${c + 1}) ${rotDeg}°`;
+                        cell.appendChild(badge);
+                    }
+
+                    // 菱形花瓣 SVG
+                    let stateClass = 'motif-empty';
+                    if (val === 1) stateClass = 'motif-deg-0';
+                    else if (val === 2) stateClass = 'motif-deg-90';
+
+                    const svgWrapper = document.createElement('div');
+                    svgWrapper.className = `motif-svg ${stateClass}`;
+                    svgWrapper.innerHTML = buildPetalSvgHtml(state.activeColor, 1);
+                    cell.appendChild(svgWrapper);
+
+                    if (!isLocked || (state.mode === 'worksheet' && r === 2)) {
+                        cell.style.cursor = 'pointer';
+                        cell.addEventListener('click', () => handleCellClick(r, c));
+                    }
+
+                    gridEl.appendChild(cell);
+                }
+            }
+        }
+
+        function handleCellClick(r, c) {
+            // 模式一：平移＋順時針旋轉 90° 演示
+            if (state.mode === 'demo') {
+                if (state.grid[r][c] === 0) {
+                    state.grid[r][c] = state.solution[r][c];
+                    updateCellVisual(r, c, state.grid[r][c]);
+                    renderVisualOverlays();
+                }
+
+                if (state.demoDirection === 'right') {
+                    if (c < state.cols - 1) {
+                        triggerTranslateRotate90(r, c, r, c + 1, { keepArc: false, autoApplyToTarget: true });
+                    } else if (r < state.rows - 1) {
+                        triggerTranslateRotate90(r, c, r + 1, c, { keepArc: false, autoApplyToTarget: true });
+                    } else {
+                        const next = state.grid[r][c] === 1 ? 2 : 1;
+                        state.grid[r][c] = next;
+                        playTone(next === 2 ? 'clickB' : 'clickA');
+                        updateCellVisual(r, c, next);
+                        renderVisualOverlays();
+                        showToast('已到達最右側邊界！原地順時針旋轉 90°。', 'hint');
+                    }
+                } else {
+                    // 向下平移＋順時針旋轉 90°
+                    if (r < state.rows - 1) {
+                        triggerTranslateRotate90(r, c, r + 1, c, { keepArc: false, autoApplyToTarget: true });
+                    } else if (c < state.cols - 1) {
+                        triggerTranslateRotate90(r, c, r, c + 1, { keepArc: false, autoApplyToTarget: true });
+                    } else {
+                        const next = state.grid[r][c] === 1 ? 2 : 1;
+                        state.grid[r][c] = next;
+                        playTone(next === 2 ? 'clickB' : 'clickA');
+                        updateCellVisual(r, c, next);
+                        renderVisualOverlays();
+                        showToast('已到達最底部邊界！原地順時針旋轉 90°。', 'hint');
+                    }
+                }
+                return;
+            }
+
+            // 模式二：學習單互動挑戰
+            if (state.mode === 'worksheet') {
+                // 點擊第 3 列 (r === 2) -> 向下平移到第 4 列並順時針旋轉 90°
+                if (r === 2) {
+                    triggerTranslateRotate90(2, c, 3, c, { keepArc: false, autoApplyToTarget: true });
+                    return;
+                }
+
+                if (state.locked[r][c]) return;
+
+                // 點擊第 4 列：循環切換「空白(0) → ↘(1) → ↗(2) → 空白(0)」
+                const current = state.grid[r][c];
+                let next = 0;
+                if (current === 0) next = 1;
+                else if (current === 1) next = 2;
+                else next = 0;
+
+                state.grid[r][c] = next;
+                state.isSolved = false;
+                playTone(next === 2 ? 'clickB' : next === 1 ? 'clickA' : 'clear');
+                updateCellVisual(r, c, next);
+                updateWorksheetProgress();
+                renderVisualOverlays();
+                return;
+            }
+
+            // 模式三：自由創作沙盒
+            if (state.mode === 'studio') {
+                const current = state.grid[r][c];
+                let next = 0;
+                if (current === 0) next = 1;
+                else if (current === 1) next = 2;
+                else next = 0;
+
+                state.grid[r][c] = next;
+                playTone(next === 2 ? 'clickB' : next === 1 ? 'clickA' : 'clear');
+                updateCellVisual(r, c, next);
+                renderVisualOverlays();
+            }
+        }
+
+        function updateCellVisual(r, c, val) {
+            const cell = document.getElementById(`cell-${r}-${c}`);
+            if (!cell) return;
+            cell.classList.remove('error-highlight', 'hint-highlight');
+
+            if (state.mode === 'worksheet' && r === 3) {
+                cell.classList.toggle('worksheet-empty-cue', val === 0);
+            }
+
+            const wrapper = cell.querySelector('.motif-svg');
+            if (!wrapper) return;
+
+            wrapper.classList.remove('motif-empty', 'motif-deg-0', 'motif-deg-90');
+            if (val === 0) wrapper.classList.add('motif-empty');
+            else if (val === 1) wrapper.classList.add('motif-deg-0');
+            else if (val === 2) wrapper.classList.add('motif-deg-90');
+        }
+
+        // ==========================================
+        // 幾何結構視覺化覆蓋層（四瓣花心 & 中空菱形結構）
+        // ==========================================
+        function renderVisualOverlays() {
+            const overlay = document.getElementById('visualOverlay');
+            if (!overlay) return;
+            overlay.innerHTML = '';
+
+            const cellSize = getCellSize();
+
+            const showFlowers = (state.mode === 'worksheet' && state.isSolved) ||
+                                (state.mode === 'demo') ||
+                                (state.mode === 'studio' && state.overlays.flowers);
+
+            const showDiamonds = (state.mode === 'demo') ||
+                                 (state.mode === 'studio' && state.overlays.diamonds);
+
+            for (let r = 1; r < state.rows; r++) {
+                for (let c = 1; c < state.cols; c++) {
+                    const tl = state.grid[r - 1][c - 1];
+                    const tr = state.grid[r - 1][c];
+                    const bl = state.grid[r][c - 1];
+                    const br = state.grid[r][c];
+
+                    // 四瓣星形花朵中心
+                    if (showFlowers && tl === 1 && tr === 2 && bl === 2 && br === 1) {
+                        const dot = document.createElement('div');
+                        dot.className = 'flower-center-dot show';
+                        dot.style.left = `${c * cellSize}px`;
+                        dot.style.top = `${r * cellSize}px`;
+                        overlay.appendChild(dot);
+                    }
+
+                    // 中空菱形結構（藍色虛線菱形標記）
+                    if (showDiamonds && tl === 2 && tr === 1 && bl === 1 && br === 2) {
+                        const diamond = document.createElement('div');
+                        diamond.className = 'hollow-diamond-marker';
+                        diamond.style.left = `${c * cellSize}px`;
+                        diamond.style.top = `${r * cellSize}px`;
+                        overlay.appendChild(diamond);
+                    }
+                }
+            }
+        }
+
+        // ==========================================
+        // 彈窗控制邏輯
+        // ==========================================
+        function buildMiniReferenceGrid() {
+            const container = document.getElementById('miniReferenceGrid');
+            if (!container || container.children.length > 0) return;
+            const sol = generateStandardSolution(4, 5);
+            for (let r = 0; r < 4; r++) {
+                for (let c = 0; c < 5; c++) {
+                    const cell = document.createElement('div');
+                    cell.className = 'border border-stone-600 bg-white';
+                    if (r < 3) {
+                        const rot = sol[r][c] === 1 ? '0deg' : '90deg';
+                        cell.innerHTML = `<svg viewBox="0 0 100 100" style="transform: rotate(${rot});" class="w-full h-full"><polygon points="0,0 62,38 100,100 38,62" fill="#C895D8"/></svg>`;
+                    }
+                    container.appendChild(cell);
+                }
+            }
+        }
+
+        function toggleReferenceModal() {
+            buildMiniReferenceGrid();
+            const modal = document.getElementById('referenceModal');
+            if (modal.classList.contains('hidden')) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            } else {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function showVictoryModal(title, desc) {
+            document.getElementById('victoryTitle').textContent = title;
+            document.getElementById('victoryDesc').textContent = desc;
+            const modal = document.getElementById('victoryModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeVictoryModal() {
+            const modal = document.getElementById('victoryModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function handleNextChallenge() {
+            closeVictoryModal();
+            switchMode('studio');
+        }
+
+        window.addEventListener('resize', () => {
+            clearTransformAnimations();
+            renderGrid();
+            renderVisualOverlays();
+        });
+
+        window.onload = function () {
+            switchMode('demo');
+        };
+    </script>
+</body>
+</html>
